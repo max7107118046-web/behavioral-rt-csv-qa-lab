@@ -1,0 +1,87 @@
+---
+title: "Paired Congruent vs Incongruent Stroop RT Classroom Lab"
+subtitle: "Zero-dependency Quarto worksheet for paired behavioral CSV QA and Welch/paired inference"
+format:
+  html:
+    toc: true
+    code-fold: false
+params:
+  csv_path: "../data/sample-stroop-trials.csv"
+  min_rt_ms: 150
+  max_rt_ms: 2500
+---
+
+## 1. Classroom Goal and Live Paired CSV Generation
+
+Undergraduate research-methods courses often lack clean, within-subject paired reaction-time files that students can inspect without IRB delays, personal identifiers, or external package installations.
+
+Students generate an anonymous 12-trial balanced congruent/incongruent CSV in 60 seconds in any desktop or mobile browser (zero signup):
+
+- Live Stroop CSV generator (maintained by DOPSYCHO): <https://www.dopsycho.com/demos/stroop-test-online?utm_source=github_quarto&utm_medium=show_and_tell&utm_campaign=r26_20261230_2351&utm_content=quarto_paired_stroop_lab>
+
+Save the downloaded file as `stroop-trials.csv` and render this worksheet with:
+
+```bash
+quarto render labs/paired-stroop-rt-lab.qmd -P csv_path:stroop-trials.csv
+```
+
+## 2. Pre-Analysis QA Screening and Paired Condition Summary (Python 3 Stdlib)
+
+```{python}
+import csv
+import math
+import statistics
+from collections import Counter
+
+csv_path = "../data/sample-stroop-trials.csv"
+min_rt_ms = 150
+max_rt_ms = 2500
+
+with open(csv_path, encoding="utf-8", newline="") as fh:
+    rows = list(csv.DictReader(fh))
+
+def to_bool(v):
+    return str(v).strip().lower() in {"1", "true", "yes", "t"}
+
+modes = Counter((r.get("input_mode") or "unknown").strip().lower() for r in rows)
+fast_rows = [int(r["trial_index"]) for r in rows if float(r["rt_ms"]) < min_rt_ms]
+slow_rows = [int(r["trial_index"]) for r in rows if float(r["rt_ms"]) > max_rt_ms]
+err_rows = [int(r["trial_index"]) for r in rows if not to_bool(r["correct"])]
+
+clean_cong = [float(r["rt_ms"]) for r in rows if to_bool(r["congruent"]) and to_bool(r["correct"]) and min_rt_ms <= float(r["rt_ms"]) <= max_rt_ms]
+clean_incong = [float(r["rt_ms"]) for r in rows if (not to_bool(r["congruent"])) and to_bool(r["correct"]) and min_rt_ms <= float(r["rt_ms"]) <= max_rt_ms]
+
+med_diff = statistics.median(clean_incong) - statistics.median(clean_cong)
+mean_diff = statistics.mean(clean_incong) - statistics.mean(clean_cong)
+sd_c = statistics.stdev(clean_cong)
+sd_i = statistics.stdev(clean_incong)
+se_welch = math.sqrt((sd_c ** 2) / len(clean_cong) + (sd_i ** 2) / len(clean_incong))
+t_welch = mean_diff / se_welch
+
+print(f"Total trials: {len(rows)} | Input modes: {dict(modes)}")
+print(f"Flagged anticipation (<{min_rt_ms} ms): trials {fast_rows}")
+print(f"Flagged lapses (>{max_rt_ms} ms): trials {slow_rows}")
+print(f"Flagged errors (correct==0): trials {err_rows}")
+print(f"Congruent   clean n={len(clean_cong)} | median={statistics.median(clean_cong):.1f} ms | mean={statistics.mean(clean_cong):.1f} ms (SD={sd_c:.1f})")
+print(f"Incongruent clean n={len(clean_incong)} | median={statistics.median(clean_incong):.1f} ms | mean={statistics.mean(clean_incong):.1f} ms (SD={sd_i:.1f})")
+print(f"Stroop interference (incongruent - congruent): median {med_diff:+.1f} ms | mean {mean_diff:+.1f} ms | Welch t = {t_welch:.2f}")
+```
+
+## 3. Pooling Class Exports for Within-Subject Paired t-Tests (Base R)
+
+Instructors collecting one CSV per student in a class folder (`class_exports/*.csv`) compute one congruent median and one incongruent median per participant, then run a within-subject paired test in base R with zero CRAN dependencies:
+
+```r
+files <- list.files("class_exports", pattern = "\\.csv$", full.names = TRUE)
+student_means <- do.call(rbind, lapply(files, function(fp) {
+  d <- read.csv(fp, stringsAsFactors = FALSE)
+  clean <- d[d$correct == 1 & d$rt_ms >= 150 & d$rt_ms <= 2500, ]
+  data.frame(
+    file = basename(fp),
+    input_mode = clean$input_mode[1],
+    cong_med = median(clean$rt_ms[clean$congruent == 1]),
+    incong_med = median(clean$rt_ms[clean$congruent == 0])
+  )
+}))
+t.test(student_means$incong_med, student_means$cong_med, paired = TRUE)
+```
