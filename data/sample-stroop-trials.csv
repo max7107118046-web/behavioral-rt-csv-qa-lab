@@ -1,0 +1,13 @@
+trial_index,word,ink_color,congruent,correct_key,response_key,correct,rt_ms,input_mode
+1,RED,red,1,1,1,1,512,keyboard
+2,BLUE,red,0,1,1,1,694,keyboard
+3,GREEN,green,1,3,3,1,488,keyboard
+4,YELLOW,blue,0,2,2,1,741,keyboard
+5,RED,green,0,3,1,0,462,keyboard
+6,BLUE,blue,1,2,2,1,503,keyboard
+7,GREEN,yellow,0,4,4,1,678,keyboard
+8,YELLOW,yellow,1,4,4,1,495,keyboard
+9,RED,blue,0,2,2,1,715,keyboard
+10,GREEN,green,1,3,3,1,118,keyboard
+11,BLUE,yellow,0,4,4,1,702,keyboard
+12,YELLOW,yellow,1,4,4,1,529,keyboard

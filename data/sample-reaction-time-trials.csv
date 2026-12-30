@@ -1,0 +1,11 @@
+attempt_index,trial_index,foreperiod_ms,response_device,rt_ms,outcome,valid_rt
+1,1,1650,keyboard,264,valid,1
+1,2,2400,keyboard,241,valid,1
+1,3,1300,keyboard,112,false_start,0
+1,4,2950,keyboard,258,valid,1
+1,5,1900,keyboard,249,valid,1
+2,1,1700,pointer,308,valid,1
+2,2,2300,pointer,295,valid,1
+2,3,1500,pointer,314,valid,1
+2,4,2800,pointer,289,valid,1
+2,5,2100,pointer,301,valid,1

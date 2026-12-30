@@ -1,0 +1,17 @@
+trial_index,letter,is_target,lure_type,response,rt_ms,outcome
+1,K,0,none,none,0,correct_rejection
+2,M,0,none,none,0,correct_rejection
+3,K,1,none,match,612,hit
+4,M,1,none,match,589,hit
+5,M,0,1back_lure,match,675,false_alarm
+6,P,0,none,none,0,correct_rejection
+7,M,1,none,match,640,hit
+8,K,0,3back_lure,none,0,correct_rejection
+9,M,1,none,none,0,miss
+10,R,0,none,none,0,correct_rejection
+11,M,1,none,match,605,hit
+12,R,1,none,match,632,hit
+13,T,0,none,none,0,correct_rejection
+14,R,1,none,match,618,hit
+15,T,1,none,match,597,hit
+16,T,0,1back_lure,none,0,correct_rejection
