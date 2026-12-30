@@ -1,87 +1,130 @@
 ---
 title: "Paired Congruent vs Incongruent Stroop RT Classroom Lab"
-subtitle: "Zero-dependency Quarto worksheet for paired behavioral CSV QA and Welch/paired inference"
+subtitle: "Zero-dependency Quarto worksheet for single-session trial QA screening and class-level paired reference code"
+jupyter: python3
 format:
   html:
     toc: true
     code-fold: false
-params:
-  csv_path: "../data/sample-stroop-trials.csv"
-  min_rt_ms: 150
-  max_rt_ms: 2500
 ---
 
-## 1. Classroom Goal and Live Paired CSV Generation
+## 1. Classroom Goal, Live Demo CSV, and Methodological Scope
 
-Undergraduate research-methods courses often lack clean, within-subject paired reaction-time files that students can inspect without IRB delays, personal identifiers, or external package installations.
+Undergraduate research-methods courses often need a transparent, zero-installation reaction-time file so students can practice trial-level exclusion rules and condition summaries in class.
 
-Students generate an anonymous 12-trial balanced congruent/incongruent CSV in 60 seconds in any desktop or mobile browser (zero signup):
+Students can generate an anonymous 12-trial balanced congruent/incongruent CSV in 60 seconds in any desktop or mobile browser (zero signup):
 
-- Live Stroop CSV generator (maintained by DOPSYCHO): <https://www.dopsycho.com/demos/stroop-test-online?utm_source=github_quarto&utm_medium=show_and_tell&utm_campaign=r26_20261230_2351&utm_content=quarto_paired_stroop_lab>
+- Live Stroop CSV demo (maintained by DOPSYCHO): <https://www.dopsycho.com/demos/stroop-test-online?utm_source=github_quarto&utm_medium=show_and_tell&utm_campaign=r26_20261230_2351&utm_content=quarto_paired_stroop_lab>
 
-Save the downloaded file as `stroop-trials.csv` and render this worksheet with:
+Save the downloaded file (for example, `stroop-trials.csv`) and render this worksheet with Quarto Jupyter parameter overrides (`-P`):
 
 ```bash
 quarto render labs/paired-stroop-rt-lab.qmd -P csv_path:stroop-trials.csv
+quarto render labs/paired-stroop-rt-lab.qmd -P csv_path:stroop-trials.csv -P min_rt_ms:180 -P max_rt_ms:2200
 ```
 
-## 2. Pre-Analysis QA Screening and Paired Condition Summary (Python 3 Stdlib)
+> **Methodological and ethics scope**: Section 2 summarizes trials from a single session for classroom QA screening and demonstration only. Trial-level differences within one participant treat correlated repeated trials as separate rows and **do not substitute for participant-level paired statistical inference across independent participants** (Section 3) **or for institutional ethics / IRB review and informed consent** when collecting human-subjects research data.
+
+## 2. Parameter Declaration and Trial-Level QA Screening (Python 3 Stdlib)
+
+Quarto's Jupyter engine injects `-P` parameter overrides immediately after the cell tagged `parameters`. Do not re-assign `csv_path`, `min_rt_ms`, or `max_rt_ms` in downstream cells.
 
 ```{python}
-import csv
-import math
-import statistics
-from collections import Counter
-
+#| tags: [parameters]
 csv_path = "../data/sample-stroop-trials.csv"
 min_rt_ms = 150
 max_rt_ms = 2500
+```
 
-with open(csv_path, encoding="utf-8", newline="") as fh:
+```{python}
+import csv
+import statistics
+from collections import Counter
+from pathlib import Path
+
+resolved_csv = Path(csv_path)
+rt_min = float(min_rt_ms)
+rt_max = float(max_rt_ms)
+
+if not resolved_csv.is_file():
+    raise FileNotFoundError(f"CSV file not found: {resolved_csv}")
+
+with resolved_csv.open(encoding="utf-8", newline="") as fh:
     rows = list(csv.DictReader(fh))
+
+if not rows:
+    raise ValueError(f"CSV contains zero trial rows: {resolved_csv}")
+
+required_cols = {"trial_index", "congruent", "correct", "rt_ms", "input_mode"}
+missing_cols = required_cols - set(rows[0].keys())
+if missing_cols:
+    raise ValueError(f"Missing required columns in {resolved_csv}: {sorted(missing_cols)}")
 
 def to_bool(v):
     return str(v).strip().lower() in {"1", "true", "yes", "t"}
 
 modes = Counter((r.get("input_mode") or "unknown").strip().lower() for r in rows)
-fast_rows = [int(r["trial_index"]) for r in rows if float(r["rt_ms"]) < min_rt_ms]
-slow_rows = [int(r["trial_index"]) for r in rows if float(r["rt_ms"]) > max_rt_ms]
+fast_rows = [int(r["trial_index"]) for r in rows if float(r["rt_ms"]) < rt_min]
+slow_rows = [int(r["trial_index"]) for r in rows if float(r["rt_ms"]) > rt_max]
 err_rows = [int(r["trial_index"]) for r in rows if not to_bool(r["correct"])]
 
-clean_cong = [float(r["rt_ms"]) for r in rows if to_bool(r["congruent"]) and to_bool(r["correct"]) and min_rt_ms <= float(r["rt_ms"]) <= max_rt_ms]
-clean_incong = [float(r["rt_ms"]) for r in rows if (not to_bool(r["congruent"])) and to_bool(r["correct"]) and min_rt_ms <= float(r["rt_ms"]) <= max_rt_ms]
+clean_cong = [
+    float(r["rt_ms"])
+    for r in rows
+    if to_bool(r["congruent"]) and to_bool(r["correct"]) and rt_min <= float(r["rt_ms"]) <= rt_max
+]
+clean_incong = [
+    float(r["rt_ms"])
+    for r in rows
+    if (not to_bool(r["congruent"])) and to_bool(r["correct"]) and rt_min <= float(r["rt_ms"]) <= rt_max
+]
 
-med_diff = statistics.median(clean_incong) - statistics.median(clean_cong)
-mean_diff = statistics.mean(clean_incong) - statistics.mean(clean_cong)
-sd_c = statistics.stdev(clean_cong)
-sd_i = statistics.stdev(clean_incong)
-se_welch = math.sqrt((sd_c ** 2) / len(clean_cong) + (sd_i ** 2) / len(clean_incong))
-t_welch = mean_diff / se_welch
+def fmt_stats(vals):
+    if not vals:
+        return "n=0 | median=NA | mean=NA (SD=NA)"
+    med = statistics.median(vals)
+    mean = statistics.mean(vals)
+    sd_str = f"{statistics.stdev(vals):.1f}" if len(vals) >= 2 else "NA"
+    return f"n={len(vals)} | median={med:.1f} ms | mean={mean:.1f} ms (SD={sd_str})"
 
+print(f"Source CSV: {resolved_csv} | Filter window: [{rt_min:.0f}, {rt_max:.0f}] ms")
 print(f"Total trials: {len(rows)} | Input modes: {dict(modes)}")
-print(f"Flagged anticipation (<{min_rt_ms} ms): trials {fast_rows}")
-print(f"Flagged lapses (>{max_rt_ms} ms): trials {slow_rows}")
+print(f"Flagged anticipation (<{rt_min:.0f} ms): trials {fast_rows}")
+print(f"Flagged lapses (>{rt_max:.0f} ms): trials {slow_rows}")
 print(f"Flagged errors (correct==0): trials {err_rows}")
-print(f"Congruent   clean n={len(clean_cong)} | median={statistics.median(clean_cong):.1f} ms | mean={statistics.mean(clean_cong):.1f} ms (SD={sd_c:.1f})")
-print(f"Incongruent clean n={len(clean_incong)} | median={statistics.median(clean_incong):.1f} ms | mean={statistics.mean(clean_incong):.1f} ms (SD={sd_i:.1f})")
-print(f"Stroop interference (incongruent - congruent): median {med_diff:+.1f} ms | mean {mean_diff:+.1f} ms | Welch t = {t_welch:.2f}")
+print(f"Congruent   clean {fmt_stats(clean_cong)}")
+print(f"Incongruent clean {fmt_stats(clean_incong)}")
+
+if clean_cong and clean_incong:
+    med_diff = statistics.median(clean_incong) - statistics.median(clean_cong)
+    mean_diff = statistics.mean(clean_incong) - statistics.mean(clean_cong)
+    print(
+        f"Descriptive single-session difference (incongruent - congruent): "
+        f"median {med_diff:+.1f} ms | mean {mean_diff:+.1f} ms "
+        f"(demonstration only; use participant-level aggregation across independent participants for paired inference)"
+    )
+else:
+    print("Descriptive difference unavailable: at least one condition has zero clean trials after filtering.")
 ```
 
-## 3. Pooling Class Exports for Within-Subject Paired t-Tests (Base R)
+## 3. Participant-Level Paired Inference Reference (Standalone Base R)
 
-Instructors collecting one CSV per student in a class folder (`class_exports/*.csv`) compute one congruent median and one incongruent median per participant, then run a within-subject paired test in base R with zero CRAN dependencies:
+When collecting real multi-participant data (subject to applicable institutional ethics / IRB review and informed consent), compute one condition summary per independent participant before running a within-subject paired test. The static R block below is provided as a standalone reference script (`eval: false` under the Jupyter Python engine):
 
 ```r
+min_rt_ms <- 150
+max_rt_ms <- 2500
+
 files <- list.files("class_exports", pattern = "\\.csv$", full.names = TRUE)
-student_means <- do.call(rbind, lapply(files, function(fp) {
+participant_medians <- do.call(rbind, lapply(files, function(fp) {
   d <- read.csv(fp, stringsAsFactors = FALSE)
-  clean <- d[d$correct == 1 & d$rt_ms >= 150 & d$rt_ms <= 2500, ]
+  clean <- d[d$correct == 1 & d$rt_ms >= min_rt_ms & d$rt_ms <= max_rt_ms, ]
   data.frame(
-    file = basename(fp),
+    participant_file = basename(fp),
     input_mode = clean$input_mode[1],
     cong_med = median(clean$rt_ms[clean$congruent == 1]),
     incong_med = median(clean$rt_ms[clean$congruent == 0])
   )
 }))
-t.test(student_means$incong_med, student_means$cong_med, paired = TRUE)
+t.test(participant_medians$incong_med, participant_medians$cong_med, paired = TRUE)
 ```
